@@ -127,7 +127,10 @@ final class CachePurger {
   }
 
   /**
-   * Sends a queued purge; what is deferred again goes back on the queue.
+   * Sends a queued purge; if only part of it went, the rest is queued anew.
+   *
+   * When nothing went, nothing is queued: the caller has to keep the item. In
+   * every other case it has to delete it, or its purges are sent again.
    *
    * @param array{type: 'tags'|'urls'|'all', items: list<string>} $item
    *   The queue item.
@@ -139,7 +142,11 @@ final class CachePurger {
       // Disabled since it was queued: nothing to do.
       return new PurgeResult([]);
     }
-    return $this->purge($item['type'], $item['items'], $maxWait);
+    $result = $this->send($item['type'], $item['items'], $maxWait);
+    if ($result->purged !== [] && !$result->isComplete()) {
+      $this->queue($item['type'], $result->deferred);
+    }
+    return $result;
   }
 
   /**
@@ -153,6 +160,24 @@ final class CachePurger {
    *   Seconds to wait for rate limits before queueing the rest.
    */
   private function purge(string $type, array $items, float $maxWait): PurgeResult {
+    $result = $this->send($type, $items, $maxWait);
+    if (!$result->isComplete()) {
+      $this->queue($type, $result->deferred);
+    }
+    return $result;
+  }
+
+  /**
+   * Sends one kind of purge.
+   *
+   * @param 'tags'|'urls'|'all' $type
+   *   What the items are. Tags are already filtered.
+   * @param list<string> $items
+   *   The tags, URLs, or the pull zone ID.
+   * @param float $maxWait
+   *   Seconds to wait for rate limits before deferring the rest.
+   */
+  private function send(string $type, array $items, float $maxWait): PurgeResult {
     if ($items === []) {
       return new PurgeResult([]);
     }
@@ -163,15 +188,11 @@ final class CachePurger {
       logger: $this->logger,
       concurrency: max(1, (int) $this->configFactory->get('bunny_net.settings')->get('purge.concurrency')),
     );
-    $result = match ($type) {
+    return match ($type) {
       'tags' => $purger->purgeTags($this->pullZoneId(), $items),
       'urls' => $purger->purgeUrls($items),
       'all' => $purger->purgePullZone($this->pullZoneId()),
     };
-    if (!$result->isComplete()) {
-      $this->queue($type, $result->deferred);
-    }
-    return $result;
   }
 
   /**

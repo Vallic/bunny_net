@@ -62,8 +62,10 @@ final class PurgeQueueWorker extends QueueWorkerBase implements ContainerFactory
       'items' => array_values(array_map(strval(...), $data['items'])),
     ], self::MAX_WAIT);
 
-    if (!$result->isComplete()) {
-      // The rest is queued again; stop until the next cron run.
+    // After a partial purge the rest is a new item at the end of the queue, and
+    // returning deletes this one. Suspending would keep both.
+    if ($result->purged === [] && !$result->isComplete()) {
+      // Nothing went: keep the item and stop until the next cron run.
       throw new SuspendQueueException((string) new TranslatableMarkup('bunny.net purge rate limit reached: @reason', ['@reason' => $result->reason ?? '']));
     }
   }

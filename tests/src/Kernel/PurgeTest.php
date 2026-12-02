@@ -133,6 +133,43 @@ final class PurgeTest extends BunnyNetKernelTestBase {
   }
 
   /**
+   * A partly sent item is replaced by its rest, not kept next to it.
+   */
+  public function testPartlySentQueueItemIsReplacedByItsRest(): void {
+    $this->limitTokens(2);
+    $this->queue()->createItem(['type' => 'tags', 'items' => ['node:1', 'node:2', 'node:3']]);
+    $this->queue()->createItem(['type' => 'tags', 'items' => ['node:4']]);
+
+    $this->answerNoContent(2);
+    $this->container->get('cron')->run();
+
+    $this->assertSame(['node:1', 'node:2'], $this->sentTags(['node:1', 'node:2', 'node:3', 'node:4']));
+    $this->assertSame([['node:4'], ['node:3']], $this->queuedItems(), 'The rest waits behind what was already queued.');
+
+    $this->limitTokens(2);
+    $this->answerNoContent(2);
+    $this->container->get('cron')->run();
+
+    $this->assertSame(['node:1', 'node:2', 'node:4', 'node:3'], $this->sentTags(['node:1', 'node:2', 'node:3', 'node:4']), 'Every tag is sent once.');
+    $this->assertSame([], $this->queuedItems());
+  }
+
+  /**
+   * Cron runs that can't send anything leave the queue as it is.
+   */
+  public function testQueueIsUnchangedWhenNothingCanBeSent(): void {
+    $this->limitTokens(0);
+    $this->queue()->createItem(['type' => 'tags', 'items' => ['node:1', 'node:2']]);
+    $this->queue()->createItem(['type' => 'tags', 'items' => ['node:3']]);
+
+    $this->container->get('cron')->run();
+    $this->container->get('cron')->run();
+
+    $this->assertCount(0, $this->sent);
+    $this->assertSame([['node:1', 'node:2'], ['node:3']], $this->queuedItems());
+  }
+
+  /**
    * A purge matches the header at the configured hash length, once saved.
    */
   public function testPurgeUsesTheConfiguredHashLength(): void {
@@ -224,6 +261,72 @@ final class PurgeTest extends BunnyNetKernelTestBase {
 
     $this->assertCount(1, $this->sent);
     $this->assertSame(0, $this->queue()->numberOfItems());
+  }
+
+  /**
+   * Replaces the rate limiter with one that has this many tokens and no refill.
+   */
+  private function limitTokens(int $tokens): void {
+    $this->container->set('bunny_net.rate_limiter', new class($tokens) implements RateLimiter {
+
+      public function __construct(private int $tokens) {}
+
+      /**
+       * {@inheritdoc}
+       */
+      public function tryConsume(PurgeType $type): float {
+        if ($this->tokens === 0) {
+          return 30.0;
+        }
+        $this->tokens--;
+        return 0.0;
+      }
+
+      /**
+       * {@inheritdoc}
+       */
+      public function backOff(PurgeType $type, float $seconds): void {}
+
+    });
+    // Built with the limiter it had before.
+    $this->container->set('bunny_net.purger', NULL);
+  }
+
+  /**
+   * The tags sent so far, in order.
+   *
+   * @param list<string> $tags
+   *   The tags to recognise; requests carry only their hashes.
+   *
+   * @return list<string>
+   *   One entry per request.
+   */
+  private function sentTags(array $tags): array {
+    $format = new HashedTagList();
+    $names = [];
+    foreach ($tags as $tag) {
+      $names[$format->purgeValue($tag)] = $tag;
+    }
+    return array_map(static fn (array $request): string => $names[$request[1]['CacheTag']], $this->sentRequests());
+  }
+
+  /**
+   * The tags or URLs of each waiting queue item, oldest first.
+   *
+   * @return list<list<string>>
+   *   One entry per queue item.
+   */
+  private function queuedItems(): array {
+    $claimed = [];
+    while (($item = $this->queue()->claimItem()) instanceof \stdClass) {
+      $claimed[] = $item;
+    }
+    $items = [];
+    foreach ($claimed as $item) {
+      $this->queue()->releaseItem($item);
+      $items[] = $item->data['items'];
+    }
+    return $items;
   }
 
   /**

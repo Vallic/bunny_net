@@ -187,8 +187,10 @@ them.
 
 Bunny limits purges per account. What a request can't purge straight away goes
 to the `bunny_net_purge` queue, which cron works through for up to 30 seconds
-per run. To work it through on its own, for example more often than cron runs
-or from a worker:
+per run. An item that only partly fits the limits is replaced by its rest, at
+the end of the queue; when nothing fits, the run stops and the queue stays as it
+is. To work it through on its own, for example more often than cron runs or from
+a worker:
 
 ```
 drush queue:run bunny_net_purge --time-limit=60
