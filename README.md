@@ -491,6 +491,66 @@ come after it above 45.
 Shield itself, its WAF and bot detection, is set up in the Bunny CDN
 dashboard.
 
+## Calling the bunny.net API
+
+Custom code can call any bunny.net API with the site's key and HTTP client
+settings through the `bunny_net.client_factory` service. It is autowired by
+its class, `Drupal\bunny_net\BunnyClientFactory`:
+
+```yaml
+# my_module.services.yml
+services:
+  my_module.zone_report:
+    class: Drupal\my_module\ZoneReport
+    autowire: true
+```
+
+```php
+namespace Drupal\my_module;
+
+use Drupal\bunny_net\BunnyClientFactory;
+
+final class ZoneReport {
+
+  public function __construct(
+    private readonly BunnyClientFactory $bunny,
+  ) {}
+
+  /**
+   * The pull zone's hostnames.
+   *
+   * @return list<string>
+   */
+  public function hostnames(int $pullZoneId): array {
+    $zone = $this->bunny->get()->core()->pullZone()->getPullZone($pullZoneId);
+    return array_column($zone['Hostnames'] ?? [], 'Value');
+  }
+
+}
+```
+
+Outside a service, `\Drupal::service('bunny_net.client_factory')->get()`
+returns the same client.
+
+`get()` returns a `Valicm\BunnyToolkit\Bunny`, with every operation in Bunny
+CDN's OpenAPI specs as a method: `core()` (pull zones, DNS, storage zones,
+billing, scoped API keys), `edgeScripting()`, `shield()`, `magicContainers()`,
+`logging()`, `originErrors()` and more. Request bodies and responses are plain
+arrays, typed with PHPStan array shapes. See the
+[toolkit's README](https://github.com/valicm/bunny-toolkit#api-calls) for the
+full list.
+
+`get()` throws `Drupal\bunny_net\NotConfiguredException` when `settings.php`
+holds no API key; check `hasApiKey()` first where that's expected. Calls throw
+`Valicm\BunnyToolkit\Http\ApiException` when Bunny CDN refuses them (with
+`status`, `errorKey` and `field`), its subclass `RateLimitedException` on a
+429 (with `retryAfter`), and `Psr\Http\Client\ClientExceptionInterface` when
+Bunny CDN can't be reached.
+
+To purge, use the `bunny_net.purger` service (`purgeTags()`, `purgeUrls()`,
+`purgeAll()`) rather than the purge endpoints, so purges stay within the rate
+limits the module counts.
+
 ## Similar modules
 
 - [Bunny CDN](https://www.drupal.org/project/bunny_cdn) (`bunny_cdn`) adds a

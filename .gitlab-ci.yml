@@ -53,7 +53,7 @@ variables:
   OPT_IN_TEST_CURRENT: 1
   OPT_IN_TEST_PREVIOUS_MINOR: 1
   OPT_IN_TEST_NEXT_MAJOR: 1
-  _CSPELL_WORDS: 'Medimorec,Međimorec,valic,valicm,bunnynet,xmlrpc,noindex,edgescript,edgerules,purgeable'
+  _CSPELL_WORDS: 'Medimorec,Međimorec,valic,valicm,bunnynet,xmlrpc,noindex,edgescript,edgerules,purgeable,hostnames,pullzone'
 #   SKIP_ESLINT: '1'
 
 

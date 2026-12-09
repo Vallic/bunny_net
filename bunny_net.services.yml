@@ -3,9 +3,11 @@ services:
     parent: logger.channel_base
     arguments: ['bunny_net']
 
+  # The bunny.net API client, for this module and for custom code.
   bunny_net.client_factory:
     class: Drupal\bunny_net\BunnyClientFactory
     arguments: ['@settings', '@http_client_factory']
+  Drupal\bunny_net\BunnyClientFactory: '@bunny_net.client_factory'
 
   bunny_net.cache_tags:
     class: Drupal\bunny_net\CacheTags

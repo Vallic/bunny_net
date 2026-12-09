@@ -19,6 +19,13 @@ use Valicm\BunnyToolkit\Http\GuzzleConcurrentClient;
  * @code
  * $settings['bunny_net']['api_key'] = getenv('BUNNY_API_KEY');
  * @endcode
+ *
+ * Custom code calls the bunny.net API through this service, injected as
+ * bunny_net.client_factory or autowired by this class:
+ *
+ * @code
+ * $zone = $this->bunnyClientFactory->get()->core()->pullZone()->getPullZone($id);
+ * @endcode
  */
 final class BunnyClientFactory {
 
