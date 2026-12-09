@@ -113,12 +113,29 @@ Nothing there is required: a missing file or folder is simply not synced.
 
 ### API key
 
-The key opens your whole Bunny CDN account, so it lives in `settings.php`, not
-in config:
+The key lives in `settings.php`, not in config:
 
 ```php
 $settings['bunny_net']['api_key'] = getenv('BUNNY_API_KEY');
 ```
+
+The account API key works, but it opens your whole Bunny CDN account. A
+[scoped API key](https://docs.bunny.net/account/scoped-api-keys) can do only
+what the site needs, on your pull zone and Edge Scripts only. Give it the
+permissions for what each environment does:
+
+| What the site does | Permissions |
+|---|---|
+| Purge, and show the pull zone on the status report | `PullZone.Read`, `PullZone.Purge` |
+| `bunny:sync`, `bunny:zone-sync`, `bunny:caching-sync`, `bunny:rules-sync`, or `sync_on_deploy` | `PullZone.Update` |
+| `bunny:script-deploy`, or `sync_on_deploy` with Edge Scripts | `EdgeScript.Update` |
+
+`PullZone.Update` covers reading and purging too, and `EdgeScript.Update`
+covers reading a script's code. So a site that only purges needs
+`PullZone.Read` and `PullZone.Purge`, and the one that deploys to the pull zone
+needs `PullZone.Update`, plus `EdgeScript.Update` if it deploys Edge Scripts.
+When the key can't read the pull zone, the status report says which permission
+it lacks.
 
 ### Pull zone and purging
 

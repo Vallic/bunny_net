@@ -60,6 +60,13 @@ final class RequirementsHooks {
     catch (ApiException | ClientExceptionInterface $e) {
       $requirement['value'] = $this->t('Pull zone @id unreachable', ['@id' => $pullZoneId]);
       $requirement['description'] = $e->getMessage();
+      if ($e instanceof ApiException && in_array($e->status, [401, 403], TRUE)) {
+        $requirement['description'] = $this->t('bunny.net refused the API key: @message (HTTP @status). A scoped API key needs <code>PullZone.Read</code> or <code>PullZone.Update</code> on pull zone @id.', [
+          '@message' => rtrim($e->getMessage(), '.'),
+          '@status' => $e->status,
+          '@id' => $pullZoneId,
+        ]);
+      }
       $requirement['severity'] = RequirementSeverity::Error;
       return ['bunny_net' => $requirement];
     }
